@@ -832,7 +832,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = DigiWalker;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "걸음 수로 파트너 경험치를 계산하고 걷기·달리기 거리를 누적 기록합니다.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "걸음 수로 파트너를 성장시키고 걷기·달리기 거리를 누적 기록합니다.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "DigiWalker는 건강 데이터를 기록하지 않습니다. 걸음 수와 거리를 읽기만 합니다.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = ty.park.DigiWalker;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -868,7 +869,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = DigiWalker;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "걸음 수로 파트너 경험치를 계산하고 걷기·달리기 거리를 누적 기록합니다.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "걸음 수로 파트너를 성장시키고 걷기·달리기 거리를 누적 기록합니다.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "DigiWalker는 건강 데이터를 기록하지 않습니다. 걸음 수와 거리를 읽기만 합니다.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = ty.park.DigiWalker;
 				LD_RUNPATH_SEARCH_PATHS = (
