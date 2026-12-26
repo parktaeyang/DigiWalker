@@ -333,3 +333,27 @@ Xcode가 USB로 페어링된 iPhone 16 Pro Max를 확인했다. iOS 기기용 De
 - 본인 기기(사용 중인 워치·iPhone, 기종은 따로 확인하지 않음)에서 러닝머신 실내 달리기를 했고, 걸음이 정상적으로 반영되는 것을 사용자가 확인했다("잘됩니다").
 - 앱은 HealthKit 걸음 수(모션 센서 측정)만 읽고 거리는 성장에 쓰지 않으므로, GPS가 없는 실내 운동도 인정 걸음이 된다. 코드 변경 없음.
 - 참고: 손잡이를 잡아 팔이 고정되면 워치가 걸음을 적게 셀 수 있다(측정하지 않은 일반적인 특성).
+
+## 걸음 멈춤(건강 권한) 안내 · 2026-12-26
+
+계획서: `local-notes/plans/20261226-step-stall-notice.md` 단계 1~5(워치 로컬 알림은 범위 밖).
+
+### 구현
+- Core: `StepStall`(워치 24시간, iPhone 36시간=`phoneThreshold`: 일찍 경고하지 않고 최대 12시간 늦음, 순수 판정)과 `GameState.stepsReadableAt`(저장 필드 아님, `max(creditedThrough ?? stepCutoff, stepCutoff)`). 스냅샷 v5가 `stepsReadableAt`을 추가한다. v4 이하가 이 필드를 가지면 거부하고, v5는 미등록일 때 nil이다. v1~v4 디코딩·대체 규칙은 그대로다.
+- `NewEggRequestStatus`는 `currentSchemaVersion` 대신 `MonsterSnapshot.newEggSchemaVersion`(4)과 비교해, v4 워치와 v5 iPhone 조합에서도 '새 알 키우기'가 막히지 않는다.
+- 워치 홈: 이름 아래 주황 안내 블록(`stepStallNotice`, 10분 주기 `TimelineView`로 앱을 켜 둔 채 경계를 넘어도 갱신). 정지 상태에서는 기존 "읽을 수 있는 오늘 걸음 기록이 없어요" footnote를 숨긴다.
+- iPhone 파트너 화면: 목록 맨 위에 경고 섹션(`StepStallNotice`). 마지막 수신도 24시간 넘었으면 "워치에서 하루 넘게 소식이 없어요" 변형. v4 이하 캐시는 표시하지 않는다.
+- 12시간 재전송: `settle`에서 `creditedThrough` 갱신 전후의 `stepsReadableAt`이 서로 다른 12시간 버킷(`StepStall.resendBucket`, Double이라 arm64_32에서 트랩 없음)이면 revision을 한 번 올린다. 정지 회복도 이 규칙에 포함되며 한 reconcile에서 최대 한 번이다. iPhone이 최대 약 12시간만 뒤처져 24시간 기준 오탐이 없다(사용자 승인 2026-12-26). 이 때문에 날짜가 크게 벌어지는 정산의 revision 기대값이 +1 늘었다(`EvolutionTests`).
+- v4 이하 스냅샷에 `stepsReadableAt` 키가 null로라도 있으면 디코딩에서 거부한다. iPhone `ContentView`는 `List`에 `StepStallSection`만 두고 시각은 `@State now`(600초 `.task` 루프, scenePhase 활성화 시 갱신)로 갱신한다. 신규 `schemaVersion >= 4` 비교는 `MonsterSnapshot.newEggSchemaVersion`을 쓴다.
+- 워치는 앱을 켜 둔 채 24시간 경계를 넘어도 `WatchGameStore.visibleMessage`가 렌더 시점 판정으로 "읽을 수 있는 오늘 걸음 기록이 없어요" 문구만 숨긴다(배너와 중복 방지, 다른 오류는 유지). iPhone 갱신 루프는 취소 시 추가 갱신 없이 종료한다.
+- iPhone 경고는 10분 `TimelineView`와 scenePhase active로 재평가해 24시간 경계를 넘어도 갱신된다. 워치 이름·배너를 한 `TimelineView`/VStack에 묶어 배너가 없을 때 빈 간격이 생기지 않게 했다. 스키마 5는 `MonsterSnapshot.stepsReadableAtSchemaVersion` 상수로 참조한다.
+- 범위 밖: 로컬 알림, 위젯·컴플리케이션, 부분 권한(걸음만 거부) 감지.
+
+### 검증
+- `swift test --package-path Packages/DigiWalkerCore` 304개 통과. iPhone DigiWalkerTests 79개, 워치 앱 테스트 102개 통과(iPhone 18 Pro / Series 11 시뮬레이터).
+- iPhone 앱 `DigiWalkerTests`(iPhone 17 시뮬레이터) 통과, 워치 앱 `DigiWalker Watch AppTests`(Apple Watch Ultra 3 49mm, watchOS 26.5 시뮬레이터) 통과. 두 앱 Debug 시뮬레이터 빌드 성공.
+
+### 미검증
+- 실기기에서 건강 읽기 권한을 끄고 24시간 뒤 안내 표시, 권한 복구 후 안내 해제와 걸음 소급 반영.
+- 시뮬레이터에서의 화면 육안 확인(판정은 단위 테스트로만 검증).
+- iOS 18에서 설정 경로 문구가 같은지.
