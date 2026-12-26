@@ -48,6 +48,7 @@ import Testing
         var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(v4)) as? [String: Any])
         object["schemaVersion"] = 3
         object["generation"] = nil
+        object["stepsReadableAt"] = nil
         let v3 = try JSONDecoder().decode(MonsterSnapshot.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(v3.generation == nil)
         #expect(v3.supersedes(nil))
@@ -115,6 +116,7 @@ import Testing
         var root = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any])
         root["schemaVersion"] = 3
         root["generation"] = nil
+        root["stepsReadableAt"] = nil
         var monster = try #require(root["monster"] as? [String: Any])
         monster["experience"] = 1234
         root["monster"] = monster
@@ -138,6 +140,8 @@ import Testing
         settle(&state, steps: Monster.stepsForNewEgg)
         var root = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(replaced(state, newId: 2).snapshot)) as? [String: Any])
         root["generation"] = nil
+        root["schemaVersion"] = 4
+        root["stepsReadableAt"] = nil
         let decoded = try JSONDecoder().decode(MonsterSnapshot.self, from: JSONSerialization.data(withJSONObject: root))
         #expect(decoded.schemaVersion == 4)
         #expect(!decoded.supersedes(nil))

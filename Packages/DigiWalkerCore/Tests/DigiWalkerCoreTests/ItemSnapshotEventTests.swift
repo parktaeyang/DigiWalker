@@ -29,7 +29,7 @@ import Testing
     @Test func v3RoundTripsAndCarriesAnItemSummary() throws {
         let state = try withItems()
         let published = state.snapshot
-        #expect(published.schemaVersion == 4 && published.items == state.itemSummaries)
+        #expect(published.schemaVersion == MonsterSnapshot.currentSchemaVersion && published.items == state.itemSummaries)
         #expect(published.items?.map(\.count).reduce(0, +) == state.items.count)
         #expect(published.supersedes(nil))
         let decoded = try JSONDecoder().decode(MonsterSnapshot.self, from: JSONEncoder().encode(published))

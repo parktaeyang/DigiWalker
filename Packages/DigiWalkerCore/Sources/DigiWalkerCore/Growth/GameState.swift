@@ -110,6 +110,13 @@ public struct GameState: Codable, Equatable, Sendable {
         return max(enrolledAt, partnerSince ?? enrolledAt)
     }
 
+    /// Reference moment for "the watch last read health data": the latest credited read, never earlier than the
+    /// partner's step cutoff. Nil before enrollment. Derived, so the state file format does not change.
+    public var stepsReadableAt: Date? {
+        guard let cutoff = stepCutoff else { return nil }
+        return max(creditedThrough ?? cutoff, cutoff)
+    }
+
     public init(now: Date = .now, timeZone: TimeZone = .current) {
         self.init(speciesId: Monster.eggSpeciesId, name: Monster.eggName, now: now, timeZone: timeZone)
     }
@@ -327,7 +334,17 @@ public struct GameState: Codable, Equatable, Sendable {
     public mutating func settle(day: Date, steps: Int?, distance: Double?, at: Date? = nil,
                                 committedCardId: String?, committedUseCount: Int, using generator: inout some RandomNumberGenerator) {
         guard let cutoff = stepCutoff, day >= calendar.startOfDay(for: cutoff) else { return }
-        if let at, steps != nil || distance != nil, at > (creditedThrough ?? .distantPast) { creditedThrough = at }
+        if let at, steps != nil || distance != nil, at > (creditedThrough ?? .distantPast) {
+            // `stepsReadableAt` is in the snapshot but moves no step count, and the phone applies a snapshot only when
+            // its revision rises. So bump when the reference time crosses a 12-hour bucket: the phone's copy then
+            // never lags more than about 12 hours. The phone therefore judges at `StepStall.phoneThreshold` (36 hours): it never warns earlier than the watch, but may warn up to 12 hours later, and a stall
+            // recovery (always more than 24 hours apart) is included. Later settles of the same reconcile share `at`
+            // and do not advance `creditedThrough`, so this happens at most once per reconcile.
+            let before = stepsReadableAt
+            creditedThrough = at
+            if let before, let after = stepsReadableAt,
+               StepStall.resendBucket(before) != StepStall.resendBucket(after) { revision += 1 }
+        }
         let key = calendar.startOfDay(for: day)
         var ledger = ledgers[key] ?? DailyActivityLedger()
         if let steps {
@@ -535,13 +552,18 @@ public struct GameState: Codable, Equatable, Sendable {
     public var snapshot: MonsterSnapshot {
         MonsterSnapshot(schemaVersion: MonsterSnapshot.currentSchemaVersion, revision: revision, createdAt: createdAt,
                         monster: monster, todaySteps: todaySteps, observedAt: observedAt, timeZone: timeZone,
-                        dex: dex, items: itemSummaries, generation: generation)
+                        dex: dex, items: itemSummaries, generation: generation,
+                        stepsReadableAt: stepsReadableAt)
     }
 }
 
 public struct MonsterSnapshot: Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 4
-    public static let supportedSchemaVersions: Set<Int> = [1, 2, 3, 4]
+    public static let currentSchemaVersion = 5
+    /// First version that carries `stepsReadableAt`, which the phone's step-stall notice needs.
+    public static let stepsReadableAtSchemaVersion = 5
+    public static let supportedSchemaVersions: Set<Int> = [1, 2, 3, 4, 5]
+    /// First version that carries the generation, which "start a new egg" needs.
+    public static let newEggSchemaVersion = 4
 
     public let schemaVersion: Int
     public let revision: Int
@@ -558,10 +580,13 @@ public struct MonsterSnapshot: Codable, Equatable, Sendable {
     /// Partner generation (0 for the first partner, +1 per new egg). Nil before v4; v4 always carries it. A new egg
     /// keeps `createdAt` but raises this, so `supersedes` can tell it from a stale snapshot of the old partner.
     public let generation: Int?
+    /// When the watch last read health data (see `GameState.stepsReadableAt`). Only v5 carries it; nil there means
+    /// not enrolled yet. The phone judges a step stall from it with its own clock.
+    public let stepsReadableAt: Date?
 
     public init(schemaVersion: Int, revision: Int, createdAt: Date, monster: Monster, todaySteps: Int?,
                 observedAt: Date?, timeZone: TimeZone?, dex: [DexEntry]? = nil, items: [ItemSummary]? = nil,
-                generation: Int? = nil) {
+                generation: Int? = nil, stepsReadableAt: Date? = nil) {
         self.schemaVersion = schemaVersion
         self.revision = revision
         self.createdAt = createdAt
@@ -572,10 +597,11 @@ public struct MonsterSnapshot: Codable, Equatable, Sendable {
         self.dex = dex
         self.items = items
         self.generation = generation
+        self.stepsReadableAt = stepsReadableAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, revision, createdAt, monster, todaySteps, observedAt, timeZone, dex, items, generation
+        case schemaVersion, revision, createdAt, monster, todaySteps, observedAt, timeZone, dex, items, generation, stepsReadableAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -590,6 +616,17 @@ public struct MonsterSnapshot: Codable, Equatable, Sendable {
         dex = try c.decodeIfPresent([DexEntry].self, forKey: .dex)
         items = try c.decodeIfPresent([ItemSummary].self, forKey: .items)
         generation = try c.decodeIfPresent(Int.self, forKey: .generation)
+        // Below v5 the key must be absent, even as null: the decoded value alone cannot tell the two apart.
+        if schemaVersion < Self.stepsReadableAtSchemaVersion, c.contains(.stepsReadableAt) {
+            throw DecodingError.dataCorruptedError(forKey: .stepsReadableAt, in: c,
+                                                   debugDescription: "stepsReadableAt is not part of this schema version")
+        }
+        stepsReadableAt = try c.decodeIfPresent(Date.self, forKey: .stepsReadableAt)
+    }
+
+    private var hasValidReadableAt: Bool {
+        // Older versions must not carry it; v5 may leave it nil (not enrolled).
+        schemaVersion >= Self.stepsReadableAtSchemaVersion || stepsReadableAt == nil
     }
 
     private var hasValidGeneration: Bool {
@@ -631,7 +668,7 @@ public struct MonsterSnapshot: Codable, Equatable, Sendable {
         guard Self.supportedSchemaVersions.contains(schemaVersion), revision >= 0,
               monster.totalCreditedSteps >= 0, monster.distanceMeters >= 0,
               (todaySteps ?? 0) >= 0, !monster.name.isEmpty, !monster.speciesId.isEmpty,
-              hasValidDex, hasValidItems, hasValidGeneration else { return false }
+              hasValidDex, hasValidItems, hasValidGeneration, hasValidReadableAt else { return false }
         guard let cached else { return true }
         // Same partner and revision: only a higher schema replaces it (a watch update republishes v2 as v3).
         if monster.id == cached.monster.id {

@@ -72,7 +72,7 @@ import Testing
         let replacement = GameState.fixedEgg(now: start.addingTimeInterval(10), id: testPartnerId(2)).snapshot
         #expect(replacement.supersedes(second))
         #expect(!second.supersedes(replacement))
-        let unknownVersion = MonsterSnapshot(schemaVersion: 5, revision: 5, createdAt: start,
+        let unknownVersion = MonsterSnapshot(schemaVersion: 6, revision: 5, createdAt: start,
             monster: game.monster, todaySteps: nil, observedAt: nil, timeZone: .gmt)
         #expect(!unknownVersion.supersedes(nil))
     }

@@ -35,7 +35,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     /// The iPhone copy of a validated cache entry. `updatedAt` is the time the iPhone received it.
     public init(snapshot: MonsterSnapshot, receivedAt: Date) {
-        self.init(monster: snapshot.monster, revision: snapshot.revision, offersNewEgg: snapshot.schemaVersion >= 4,
+        self.init(monster: snapshot.monster, revision: snapshot.revision, offersNewEgg: snapshot.schemaVersion >= MonsterSnapshot.newEggSchemaVersion,
                   updatedAt: receivedAt)
     }
 

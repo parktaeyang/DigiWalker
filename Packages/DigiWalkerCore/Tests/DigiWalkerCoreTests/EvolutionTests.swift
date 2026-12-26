@@ -207,7 +207,8 @@ import Testing
         #expect(state.ledgers.count == 2)
         #expect(state.monster.totalCreditedSteps == 4_999 + 46_000)
         #expect(state.monster.distanceMeters == 1000 + 800)
-        #expect(state.revision == before.revision + 1)
+        // One for the evolution, one for the reference time crossing a 12-hour resend bucket (day2 is days later).
+        #expect(state.revision == before.revision + 2)
     }
 
     @Test func stateRoundTripsThroughJSONAndResumes() throws {

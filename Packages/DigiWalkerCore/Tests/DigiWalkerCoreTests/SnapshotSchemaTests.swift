@@ -18,10 +18,10 @@ import Testing
                         monster: state.monster, todaySteps: nil, observedAt: nil, timeZone: .gmt, dex: dex)
     }
 
-    @Test func publishesV4WithDexCardAndGeneration() throws {
+    @Test func publishesV5WithDexCardAndGeneration() throws {
         let state = hatched()
         let snapshot = state.snapshot
-        #expect(snapshot.schemaVersion == 4)
+        #expect(snapshot.schemaVersion == 5)
         #expect(snapshot.generation == 0)
         #expect(snapshot.items == state.itemSummaries)
         #expect(snapshot.dex == state.dex)
@@ -33,7 +33,7 @@ import Testing
 
     @Test func rejectsFutureVersion() {
         let state = hatched()
-        #expect(!v2(state, dex: state.dex, version: 5).supersedes(nil))
+        #expect(!v2(state, dex: state.dex, version: 6).supersedes(nil))
         #expect(!v2(state, dex: state.dex, version: 0).supersedes(nil))
     }
 
@@ -209,7 +209,7 @@ import Testing
     }
 
     @Test func newCardMonsterSnapshotIsAcceptedAtCurrentSchema() throws {
-        #expect(MonsterSnapshot.currentSchemaVersion == 4)
+        #expect(MonsterSnapshot.currentSchemaVersion == 5)
         var found = false
         for seed in 0..<200 as Range<UInt64> {
             var state = GameState.fixedEgg(now: start)
@@ -218,7 +218,7 @@ import Testing
             state.settle(day: start, steps: 12_000, distance: 10, using: &generator)
             guard state.monster.cardId == "louwe_ex" || state.monster.cardId == "wolf_ex" else { continue }
             let snapshot = state.snapshot
-            #expect(snapshot.schemaVersion == 4)
+            #expect(snapshot.schemaVersion == 5)
             #expect(snapshot.supersedes(nil))
             let decoded = try JSONDecoder().decode(MonsterSnapshot.self, from: JSONEncoder().encode(snapshot))
             #expect(decoded == snapshot)
