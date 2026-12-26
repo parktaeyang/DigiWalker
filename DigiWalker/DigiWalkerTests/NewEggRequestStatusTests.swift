@@ -31,6 +31,12 @@ struct NewEggRequestStatusTests {
         #expect(NewEggRequestStatus.evaluate(snapshot: try snapshot(steps: 90_000, species: "greymon"), pending: nil) == .hidden)
     }
 
+    @Test func aV4WatchStillTakesNewEggRequestsAfterTheSchemaMovedToV5() throws {
+        #expect(MonsterSnapshot.currentSchemaVersion >= 5)
+        #expect(NewEggRequestStatus.evaluate(snapshot: try snapshot(version: 4), pending: nil) == .available)
+        #expect(NewEggRequestStatus.evaluate(snapshot: try snapshot(version: 5), pending: nil) == .available)
+    }
+
     @Test func oldWatchCacheAsksForAnUpdateInsteadOfOfferingTheButton() throws {
         let v3 = try snapshot(version: 3)
         #expect(v3.supersedes(nil))

@@ -6,12 +6,17 @@ struct ContentView: View {
     @State private var confirmingNewEgg = false
     /// The partner the dialog was opened for; the request goes to this one even if the cache has changed since.
     @State private var newEggTarget: UUID?
+    /// Clock for the stall notice: refreshed every 10 minutes and when the app becomes active, so the notice also
+    /// appears (or clears) across the 24-hour boundary while the screen stays open.
+    @State private var now = Date.now
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
             List {
                 if let cache = sync.cache {
                     let snapshot = cache.snapshot
+                    StepStallSection(snapshot: snapshot, receivedAt: cache.receivedAt, now: now)
                     Section {
                         VStack(spacing: 8) {
                             PartnerPortrait(speciesId: snapshot.monster.speciesId, slot: 128, animated: true)
@@ -63,6 +68,15 @@ struct ContentView: View {
                     Text("\(name)\(KoreanParticle.topic(name)) 도감에 남습니다")
                 }
             }
+            .task {
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(600)) } catch { break }
+                    now = .now
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { now = .now }
+            }
             .onChange(of: sync.cache?.snapshot.monster.id) { _, cachedId in
                 if !Self.dialogStillValid(target: newEggTarget, cached: cachedId) {
                     confirmingNewEgg = false
@@ -80,7 +94,7 @@ struct ContentView: View {
     /// Only a v4 cache comes from a watch that takes new-egg requests; below that neither the hint nor the
     /// countdown to a new egg is shown.
     static func offersNewEgg(_ snapshot: MonsterSnapshot) -> Bool {
-        snapshot.schemaVersion >= 4
+        snapshot.schemaVersion >= MonsterSnapshot.newEggSchemaVersion
     }
 }
 
@@ -150,5 +164,40 @@ enum DisplayFormat {
             return "\(Int(wholeMeters).formatted(.number.locale(korean)))m"
         }
         return "\((meters / 1000).formatted(.number.precision(.fractionLength(2)).locale(korean)))km"
+    }
+}
+
+/// Shows nothing (no row) unless stalled.
+struct StepStallSection: View {
+    let snapshot: MonsterSnapshot
+    let receivedAt: Date
+    let now: Date
+
+    var body: some View {
+        if let notice = StepStallNotice.evaluate(snapshot: snapshot, receivedAt: receivedAt, now: now) {
+            Section { StepStallNoticeView(notice: notice) }
+        }
+    }
+}
+
+struct StepStallNoticeView: View {
+    let notice: StepStallNotice
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(notice.title, systemImage: "exclamationmark.triangle.fill")
+                .font(.headline)
+                .foregroundStyle(.orange)
+            Text(notice.message).font(.subheadline)
+            if let path = notice.settingsPath {
+                Text(path).font(.footnote.bold())
+            }
+            if let footnote = notice.footnote {
+                Text(footnote).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("stepStallNotice")
+        .listRowBackground(Color.orange.opacity(0.15))
     }
 }

@@ -88,7 +88,7 @@ enum NewEggRequestStatus: Equatable {
             case .failed: return .failed
             }
         }
-        guard snapshot.schemaVersion >= MonsterSnapshot.currentSchemaVersion else { return .needsWatchUpdate }
+        guard snapshot.schemaVersion >= MonsterSnapshot.newEggSchemaVersion else { return .needsWatchUpdate }
         return watchLinked ? .available : .notConnected
     }
 }
