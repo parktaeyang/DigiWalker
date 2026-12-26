@@ -17,7 +17,17 @@ struct WatchHomeView: View {
             VStack(spacing: 5) {
                 if let state = game.state {
                     portrait(state.monster)
-                    Text(state.monster.name).font(.headline)
+                    // Judged at render time; activation refreshes (busy toggles) redraw it. A 10-minute timeline
+                    // covers a watch app left open across the 24-hour boundary. The name sits inside it so a hidden
+                    // banner leaves no empty child (and no extra VStack spacing).
+                    TimelineView(.periodic(from: .now, by: 600)) { context in
+                        VStack(spacing: 5) {
+                            Text(state.monster.name).font(.headline)
+                            if StepStall.isStalled(readableAt: state.stepsReadableAt, now: context.date) {
+                                StepStallBanner()
+                            }
+                        }
+                    }
                     PartnerGrowthView(monster: state.monster)
                     if state.monster.canStartNewEgg {
                         Button("새 알 키우기") { game.requestNewEggConfirmation() }
@@ -48,8 +58,10 @@ struct WatchHomeView: View {
                     Text("앱을 닫아 두어도 부화·진화·아이템·새 알을 알려 드려요. 알림은 수십 분에서 1시간 정도 늦을 수 있어요.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if let message = game.message {
-                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                TimelineView(.periodic(from: .now, by: 600)) { context in
+                    if let message = WatchGameStore.visibleMessage(game.message, readableAt: game.state?.stepsReadableAt, now: context.date) {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Button {
                     showingLog = true
@@ -180,5 +192,24 @@ struct BackgroundLogView: View {
             }
         }
         .navigationTitle("백그라운드 기록")
+    }
+}
+
+/// Shown when no health data could be read for over a day. The wording covers both a revoked read permission and a
+/// watch that was not worn, since the two cannot be told apart.
+struct StepStallBanner: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            Label("걸음이 하루 넘게 멈췄어요", systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote.bold())
+                .foregroundStyle(.orange)
+            Text("iPhone 설정에서 DigiWalker의 건강 읽기 권한을 확인하고, 워치를 착용해 주세요.")
+                .font(.caption2)
+        }
+        .multilineTextAlignment(.center)
+        .padding(6)
+        .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("stepStallNotice")
     }
 }

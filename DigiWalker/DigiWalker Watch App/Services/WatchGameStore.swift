@@ -6,6 +6,15 @@ import Foundation
 final class WatchGameStore: ObservableObject {
     @Published private(set) var state: GameState?
     @Published private(set) var message: String?
+
+    static let noReadableStepsMessage = "읽을 수 있는 오늘 걸음 기록이 없어요. 건강 권한을 확인해 주세요."
+
+    /// The message as shown at render time: the quiet "no readable steps" footnote is hidden once the stall banner is
+    /// showing (e.g. the app stayed open across the 24-hour boundary). Other messages always stay visible.
+    static func visibleMessage(_ message: String?, readableAt: Date?, now: Date) -> String? {
+        guard message == noReadableStepsMessage, StepStall.isStalled(readableAt: readableAt, now: now) else { return message }
+        return nil
+    }
     @Published private(set) var busy = false
     /// Hatches, evolutions and item finds waiting for the foreground alert, oldest first. Persisted until dismissed,
     /// so an event that could not be delivered as a notification survives the app being killed.
@@ -174,7 +183,9 @@ final class WatchGameStore: ObservableObject {
                 // publisher compares with its own reload record and skips when there is nothing to do.
                 publishWidget(saved)
             }
-            message = candidate.todaySteps == nil ? "읽을 수 있는 오늘 걸음 기록이 없어요. 건강 권한을 확인해 주세요." : nil
+            // While the stall notice is shown on the home screen, the quieter footnote would only repeat it.
+            let stalled = StepStall.isStalled(readableAt: candidate.stepsReadableAt, now: now())
+            message = candidate.todaySteps == nil && !stalled ? Self.noReadableStepsMessage : nil
         } catch {
             outcome = .failed
             // A failed first load or migration save keeps the old file; the next refresh retries it.

@@ -234,14 +234,14 @@ private struct Rig {
     let store: WatchGameStore
 
     init(state: GameState? = nil, active: Bool = true, enrolled: Bool = true, publisher: (any WidgetPublishing)? = nil,
-         activity: (any AppActivityProviding)? = nil) {
+         activity: (any AppActivityProviding)? = nil, now: Date = t0) {
         var initial = quietEgg()
         if enrolled { initial.enroll(at: t0) }
         file = FakeFile(state ?? initial)
         store = WatchGameStore(health: health, file: file, sync: sync, announcer: announcer,
                                scheduler: scheduler, activity: activity ?? FakeActivity(isActive: active),
                                pending: pending, observer: observer, widget: publisher ?? widget, wakeLog: wakeLog,
-                               now: { t0 })
+                               now: { now })
     }
 }
 
@@ -1621,5 +1621,31 @@ struct NewEggFirstLoadTests {
         let applied = await rig.store.startNewEgg(target: old)
         #expect(applied)
         #expect(rig.store.message == nil)
+    }
+
+    @Test func stalledHealthReadHidesTheQuietFootnote() async {
+        let rig = Rig(now: t0.addingTimeInterval(25 * 3600))
+        rig.health.passThrough = true
+        await rig.store.refresh()
+        #expect(rig.store.message == nil)
+        let readableAt = rig.store.state?.stepsReadableAt
+        #expect(StepStall.isStalled(readableAt: readableAt, now: t0.addingTimeInterval(25 * 3600)))
+    }
+
+    @Test func renderTimeStallHidesOnlyTheQuietFootnote() {
+        let readableAt = t0
+        let quiet = WatchGameStore.noReadableStepsMessage
+        #expect(WatchGameStore.visibleMessage(quiet, readableAt: readableAt, now: t0.addingTimeInterval(23 * 3600)) == quiet)
+        #expect(WatchGameStore.visibleMessage(quiet, readableAt: readableAt, now: t0.addingTimeInterval(25 * 3600)) == nil)
+        #expect(WatchGameStore.visibleMessage("다른 오류", readableAt: readableAt, now: t0.addingTimeInterval(25 * 3600)) == "다른 오류")
+        #expect(WatchGameStore.visibleMessage(nil, readableAt: readableAt, now: t0.addingTimeInterval(25 * 3600)) == nil)
+    }
+
+    @Test func beforeTheStallThresholdTheFootnoteStays() async {
+        let rig = Rig(now: t0.addingTimeInterval(23 * 3600))
+        rig.health.passThrough = true
+        await rig.store.refresh()
+        #expect(rig.store.message != nil)
+        #expect(!StepStall.isStalled(readableAt: rig.store.state?.stepsReadableAt, now: t0.addingTimeInterval(23 * 3600)))
     }
 }
